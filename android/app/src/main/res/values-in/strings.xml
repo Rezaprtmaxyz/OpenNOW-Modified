@@ -1429,4 +1429,6 @@
     <string name="game_touch_layout_delete_selected">Hapus layout yang dipilih</string>
     <string name="game_touch_layout_delete_title">Hapus “%1$s”?</string>
     <string name="game_touch_layout_delete_hint">Game ini akan kembali menggunakan layout default.</string>
+    <string name="space_ui_play_game">Mainkan Game</string>
+    <string name="space_ui_menu">Menu</string>
 </resources>
