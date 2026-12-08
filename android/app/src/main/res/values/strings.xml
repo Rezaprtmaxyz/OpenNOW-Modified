@@ -1108,4 +1108,6 @@
     <string name="settings_recording_sharpness_desc">Apply the stream sharpness filter to the saved video only; this does not increase its resolution.</string>
     <string name="settings_recording_sharpness_amount">Sharpness amount</string>
     <string name="settings_recording_sharpness_amount_desc">Use a subtle value to avoid halos around edges.</string>
+    <string name="space_ui_play_game">Play Game</string>
+    <string name="space_ui_menu">Menu</string>
 </resources>
