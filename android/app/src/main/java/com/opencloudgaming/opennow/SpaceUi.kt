@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -218,14 +220,20 @@ internal fun SpaceUiScreen(
     BoxWithConstraints(
         Modifier.fillMaxSize().testTag("space-ui").spaceSafeViewport()
             .onPreviewKeyEvent { event ->
-                if (!inputEnabled || event.key !in listOf(Key.ButtonL1, Key.ButtonR1)) false
-                else {
+                if (!inputEnabled) false
+                else if (event.key == Key.ButtonL1 || event.key == Key.ButtonR1) {
                     if (event.type == KeyEventType.KeyUp) {
                         val delta = if (event.key == Key.ButtonR1) 1 else -1
                         onNavigate(pages[(pages.indexOf(state.page) + delta + pages.size) % pages.size])
                     }
                     true
-                }
+                } else if (event.key == Key.ButtonY && state.page != AppPage.Settings) {
+                    if (event.type == KeyEventType.KeyUp) searchOpen = !searchOpen
+                    true
+                } else if (event.key == Key.ButtonStart && state.page != AppPage.Settings) {
+                    if (event.type == KeyEventType.KeyUp) onNavigate(AppPage.Settings)
+                    true
+                } else false
             },
     ) {
         val compact = maxHeight < 560.dp
@@ -252,9 +260,11 @@ internal fun SpaceUiScreen(
                     SpaceControl(stringResource(R.string.nav_search), horizontalPadding = 12.dp, onClick = { searchOpen = !searchOpen }) {
                         Icon(Icons.Outlined.Search, null, Modifier.size(20.dp))
                     }
-                    SpaceControl(stringResource(R.string.space_ui_refresh), horizontalPadding = 12.dp, onClick = onRefresh) {
-                        Icon(Icons.Outlined.Refresh, null, Modifier.size(20.dp))
-                    }
+                    if (state.page == AppPage.Library) {
+                        SpaceControl(stringResource(R.string.space_ui_refresh), horizontalPadding = 12.dp, onClick = onRefresh) {
+                            Icon(Icons.Outlined.Refresh, null, Modifier.size(20.dp))
+                        }
+                    } else SpaceClock()
                 }
             }
             if (portrait) {
@@ -313,42 +323,15 @@ internal fun SpaceUiScreen(
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()
                     .expandSpaceCatalogOnSwipe(inputEnabled && games.isNotEmpty()) { discoverCatalog = true }) {
-                    // Budget the full rail, its focus gutters and a touch-sized catalog action first.
-                    val railArtworkSize = if (portraitRail) (maxHeight * .32f).coerceIn(86.dp, 164.dp)
-                        else if (compact) (maxHeight * .30f).coerceIn(72.dp, 98.dp) else 134.dp
-                    val heroHeight = (maxHeight - railArtworkSize - 116.dp).coerceAtLeast(if (compact) 68.dp else 150.dp)
+                    // Small tiles with one enlarged focused tile, like a console home screen.
+                    val railBase = if (portraitRail) (maxHeight * .20f).coerceIn(68.dp, 116.dp)
+                        else if (compact) (maxHeight * .22f).coerceIn(56.dp, 70.dp) else 120.dp
+                    val railFocused = railBase * 1.9f
                     val showHero = maxHeight >= 260.dp
-                    val showHeroDescription = maxHeight >= 340.dp
-                    val showCatalogPosition = maxWidth >= 480.dp
+                    val showRailTitle = !compact && maxHeight >= 420.dp
                     Column(Modifier.fillMaxSize().testTag("space-discover-scroll")
                         .spaceArrival("discover-rail").verticalScroll(discoveryScroll).padding(bottom = 16.dp)) {
-                        Column(Modifier.heightIn(min = if (showHero || games.isEmpty()) heroHeight else 0.dp)
-                            .padding(top = if (!showHero) 0.dp else if (compact) 14.dp else if (portrait) 20.dp else 32.dp)) {
-                            if (state.activeSession != null) SpaceControl(stringResource(R.string.action_resume), onClick = onResumeSession)
-                            if (game != null) {
-                                if (showHero) SpaceDiscoveryHero(game, compact, portrait, showDescription = showHeroDescription)
-                            }
-                            else if (!state.loadingGames && !state.catalogQueryLoading) {
-                                Text(stringResource(R.string.no_games_loaded), color = SpaceWhite, fontSize = 26.sp)
-                                Text(stringResource(R.string.space_ui_empty), color = SpaceMuted, modifier = Modifier.padding(top = 12.dp))
-                                SpaceControl(label = stringResource(R.string.space_ui_refresh), onClick = onRefresh)
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (games.isNotEmpty()) {
-                                    val browseLabel = stringResource(R.string.space_ui_browse_all)
-                                    SpaceControl(browseLabel, modifier = Modifier.testTag("space-browse-all"), minHeight = 48.dp,
-                                        enabled = inputEnabled, onClick = { discoverCatalog = true }) {
-                                        Icon(Icons.Outlined.GridView, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(browseLabel, fontSize = 13.sp)
-                                    }
-                                } else Text(stringResource(R.string.nav_store), color = SpaceMuted, fontSize = 11.sp, letterSpacing = 2.sp)
-                                Spacer(Modifier.weight(1f))
-                                if (showCatalogPosition) Text("${if (game == null) 0 else selectedIndex + 1} / ${games.size}", color = SpaceMuted, fontSize = 11.sp)
-                                Spacer(Modifier.width(12.dp))
-                                catalogControls()
-                        }
+                        if (state.activeSession != null) SpaceControl(stringResource(R.string.action_resume), onClick = onResumeSession)
                         if (games.isNotEmpty()) {
                             LazyRow(state = listState, modifier = Modifier.fillMaxWidth().focusGroup().testTag("space-game-rail")
                                 .onPreviewKeyEvent { event ->
@@ -359,12 +342,19 @@ internal fun SpaceUiScreen(
                                 },
                                 contentPadding = PaddingValues(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                                 items(games, key = { it.id }, contentType = { "space-game-tile" }) { item ->
-                                    SpaceGameTile(game = item, selected = game?.id == item.id,
+                                    val isSelected = game?.id == item.id
+                                    val tileSize by androidx.compose.animation.core.animateDpAsState(
+                                        targetValue = if (isSelected) railFocused else railBase,
+                                        animationSpec = if (reduceMotion) androidx.compose.animation.core.snap<Dp>()
+                                            else androidx.compose.animation.core.tween<Dp>(180),
+                                        label = "space-rail-tile-size")
+                                    SpaceGameTile(game = item, selected = isSelected,
                                         compact = compact, reduceMotion = reduceMotion,
                                         showPremiumMarker = state.settings.showPremiumMarker,
-                                        artworkSize = railArtworkSize,
-                                        artworkAspectRatio = if (portraitRail) 628f / 888f else 1f,
-                                        modifier = if (game?.id == item.id) Modifier.focusRequester(selectedRequester) else Modifier,
+                                        artworkSize = tileSize,
+                                        artworkAspectRatio = 628f / 888f,
+                                        showTitle = false,
+                                        modifier = if (isSelected) Modifier.focusRequester(selectedRequester) else Modifier,
                                         onFocused = {
                                             if (state.page == AppPage.Library) librarySelectedId = item.id
                                             else storeSelectedId = item.id
@@ -372,7 +362,39 @@ internal fun SpaceUiScreen(
                                 }
                             }
                         }
+                        if (game != null) {
+                            if (showRailTitle) Text(game.title, color = SpaceWhite, fontSize = 18.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp, top = 2.dp))
+                            if (showHero) Column(Modifier.padding(start = 4.dp, top = if (compact) 6.dp else 24.dp)) {
+                                SpaceDiscoveryHero(game, compact, portrait, showDescription = false)
+                                val playLabel = stringResource(R.string.space_ui_play_game)
+                                val browseLabel = stringResource(R.string.space_ui_browse_all)
+                                Row(Modifier.padding(top = if (compact) 10.dp else 22.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    SpaceControl(playLabel, modifier = Modifier.testTag("space-play-game"),
+                                        filled = true, minHeight = if (compact) 48.dp else 54.dp,
+                                        horizontalPadding = 44.dp, enabled = inputEnabled,
+                                        onClick = { onSelectGame(game) }) {
+                                        Text(playLabel, color = SpaceInk, fontSize = if (compact) 15.sp else 18.sp,
+                                            fontWeight = FontWeight.Medium)
+                                    }
+                                    SpaceControl(browseLabel, modifier = Modifier.testTag("space-browse-all"),
+                                        minHeight = if (compact) 48.dp else 54.dp, horizontalPadding = 12.dp,
+                                        enabled = inputEnabled, onClick = { discoverCatalog = true }) {
+                                        Icon(Icons.Outlined.MoreHoriz, contentDescription = null, modifier = Modifier.size(22.dp))
+                                    }
+                                }
+                            }
+                        } else if (!state.loadingGames && !state.catalogQueryLoading) {
+                            Text(stringResource(R.string.no_games_loaded), color = SpaceWhite, fontSize = 26.sp,
+                                modifier = Modifier.padding(top = 24.dp))
+                            Text(stringResource(R.string.space_ui_empty), color = SpaceMuted, modifier = Modifier.padding(top = 12.dp))
+                            SpaceControl(label = stringResource(R.string.space_ui_refresh), onClick = onRefresh)
+                        }
                     }
+                    if (keyboardNavigation && game != null) SpaceControllerHints(
+                        Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 4.dp))
                 }
             }
         }
@@ -384,17 +406,20 @@ internal fun SpaceUiScreen(
 @Composable
 private fun SpaceNavigationTabs(page: AppPage, pages: List<AppPage>, portrait: Boolean, requester: FocusRequester,
     onNavigate: (AppPage) -> Unit, modifier: Modifier = Modifier, settingsEntryRequester: FocusRequester, iconsOnly: Boolean = false) {
+    val plainText = !portrait && !iconsOnly
     Row(modifier.then(if (portrait) Modifier else Modifier.horizontalScroll(rememberScrollState())),
-        horizontalArrangement = Arrangement.spacedBy(if (portrait || iconsOnly) 4.dp else 14.dp)) {
+        horizontalArrangement = Arrangement.spacedBy(if (portrait || iconsOnly) 4.dp else if (plainText) 6.dp else 14.dp)) {
         pages.forEach { destination ->
-            SpaceControl(stringResource(when (destination) {
+            val label = stringResource(when (destination) {
                 AppPage.Home -> R.string.space_ui_discover
                 AppPage.Library -> R.string.nav_library
                 else -> R.string.nav_settings
-            }), active = page == destination, showFocusOutline = page != AppPage.Settings,
+            })
+            val selectedTab = page == destination
+            SpaceControl(label, active = selectedTab && !plainText, showFocusOutline = page != AppPage.Settings,
                 horizontalPadding = if (iconsOnly) 12.dp else 16.dp,
                 modifier = (if (portrait) Modifier.weight(1f) else Modifier).then(
-                    if (page == destination) Modifier.focusRequester(requester) else Modifier)
+                    if (selectedTab) Modifier.focusRequester(requester) else Modifier)
                     .onPreviewKeyEvent { event ->
                         if (page == AppPage.Settings && event.key == Key.DirectionDown && event.type == KeyEventType.KeyDown) {
                             runCatching { settingsEntryRequester.requestFocus() }.getOrDefault(false)
@@ -408,6 +433,11 @@ private fun SpaceNavigationTabs(page: AppPage, pages: List<AppPage>, portrait: B
                             else -> Icons.Outlined.Settings
                         }, contentDescription = null, modifier = Modifier.size(20.dp))
                     }
+                } else if (plainText) {
+                    {
+                        Text(label, color = if (selectedTab) SpaceWhite else SpaceMuted,
+                            fontSize = if (selectedTab) 20.sp else 17.sp, fontWeight = FontWeight.Normal)
+                    }
                 } else null)
         }
     }
@@ -420,9 +450,9 @@ private fun SpaceDiscoveryHero(game: GameInfo, compact: Boolean, portrait: Boole
             fontSize = if (compact) 32.sp else if (portrait) 38.sp else 54.sp,
             lineHeight = if (compact) 36.sp else if (portrait) 44.sp else 58.sp,
             maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
-        val metadata = storeHeroSubtitle(game).orEmpty()
-        if (metadata.isNotBlank()) Text(metadata, color = SpaceIce, fontSize = 12.sp,
-            modifier = Modifier.padding(top = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val metadata = spaceHeroMeta(game)
+        if (metadata.isNotBlank()) Text(metadata, color = SpaceMuted, fontSize = if (compact) 13.sp else 16.sp,
+            modifier = Modifier.padding(top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (showDescription) gameDescriptionForDetails(game)?.let { description ->
             Text(description, color = SpaceMuted, fontSize = 14.sp, lineHeight = 22.sp,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -505,7 +535,8 @@ private fun SpaceLibraryBody(
 internal fun SpaceGameTile(game: GameInfo, selected: Boolean, compact: Boolean, reduceMotion: Boolean,
     showPremiumMarker: Boolean, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit,
     portraitArtwork: Boolean = false, fillWidth: Boolean = false,
-    artworkSize: Dp = if (compact) 98.dp else 134.dp, artworkAspectRatio: Float = 1f) {
+    artworkSize: Dp = if (compact) 98.dp else 134.dp, artworkAspectRatio: Float = 1f,
+    showTitle: Boolean = true) {
     val premiumMarker = showPremiumMarker && game.hasPremiumMembershipMarker()
     val premiumDescription = stringResource(R.string.catalog_premium_marker)
     var focused by remember { mutableStateOf(false) }
@@ -533,12 +564,12 @@ internal fun SpaceGameTile(game: GameInfo, selected: Boolean, compact: Boolean, 
             else Modifier.height(artworkSize).aspectRatio(artworkAspectRatio))
             .testTag("space-game-art-${game.id}").then(interaction.modifier)
             .spaceFocusFrame(focused || interaction.hovered, 14.dp, hovered = interaction.hovered)
-            .border(if (selected) 2.dp else 1.dp, if (selected) SpaceIce.copy(alpha = .8f) else SpaceWhite.copy(alpha = .16f), shape)) {
+            .border(if (selected) 3.dp else 1.dp, if (selected) SpaceIce.copy(alpha = .8f) else SpaceWhite.copy(alpha = .16f), shape)) {
             Box(Modifier.fillMaxSize().clip(shape).background(SpaceInk)) {
                 UrlImage(catalogCardImageUrl(game, tvProfile = !verticalArtwork, requestWidth = if (verticalArtwork) 512 else 272), Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, SpaceInk.copy(alpha = .92f)))))
+                if (showTitle) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, SpaceInk.copy(alpha = .92f)))))
                 Box(Modifier.fillMaxSize().spaceTileHighlight(interaction.emphasis))
-                Text(game.title, color = SpaceWhite, fontSize = if (verticalArtwork) 14.sp else if (compact) 10.sp else 12.sp,
+                if (showTitle) Text(game.title, color = SpaceWhite, fontSize = if (verticalArtwork) 14.sp else if (compact) 10.sp else 12.sp,
                     lineHeight = if (verticalArtwork) 19.sp else 15.sp, fontWeight = FontWeight.Medium,
                     maxLines = if (compact && artworkSize < 80.dp && !verticalArtwork) 1 else 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.align(Alignment.BottomStart).padding(if (compact && artworkSize < 80.dp && !verticalArtwork) 8.dp else 10.dp))
@@ -576,5 +607,48 @@ internal fun SpaceControl(label: String, modifier: Modifier = Modifier, active: 
             if (content != null) content()
             else Text(label, color = if (filled) SpaceInk else SpaceWhite, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
         }
+    }
+}
+
+/** "Publisher • Store • Cloud" line under the hero title. */
+private fun spaceHeroMeta(game: GameInfo): String = listOfNotNull(
+    storeHeroSubtitle(game),
+    game.availableStores.firstOrNull()?.let(::formatGameMetadataLabel)?.takeIf { it.isNotBlank() },
+    "Cloud",
+).joinToString("  \u2022  ")
+
+@Composable
+private fun SpaceClock() {
+    val context = LocalContext.current
+    val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
+    val time by produceState(
+        initialValue = java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date()),
+        key1 = pattern,
+    ) {
+        while (true) {
+            value = java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date())
+            delay(15_000L)
+        }
+    }
+    Text(time, color = SpaceWhite, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 10.dp).testTag("space-clock"))
+}
+
+@Composable
+private fun SpaceControllerHints(modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        SpaceHint(stringResource(R.string.nav_search)) {
+            Text("Y", color = SpaceWhite, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        SpaceHint(stringResource(R.string.space_ui_menu)) {
+            Icon(Icons.Outlined.Menu, contentDescription = null, modifier = Modifier.size(14.dp), tint = SpaceWhite)
+        }
+    }
+}
+
+@Composable
+private fun SpaceHint(label: String, glyph: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(22.dp).clip(CircleShape).background(SpaceWhite.copy(alpha = .16f)), contentAlignment = Alignment.Center) { glyph() }
+        Text(label, color = SpaceMuted, fontSize = 14.sp)
     }
 }
